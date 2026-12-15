@@ -23,15 +23,15 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
       - name: Setup Node.js
-        uses: actions/setup-node@39370e3970a6d050c480ffad7ff0ed4d3fdee5af # v4.1.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
           node-version: "20"
 
       - name: Lint Markdown files
-        run: npx --yes markdownlint-cli2@0.17.1 "**/*.md" "#node_modules"
+        run: npx --yes markdownlint-cli2@0.17.1 "**/*.md" "#node_modules" "#website/node_modules"
 
       - name: Check README, local links, and repository hygiene
         run: |
@@ -56,7 +56,7 @@ jobs:
           forbidden_exts = {".pem", ".key", ".p12", ".pfx", ".log"}
 
           for dirpath, dirnames, filenames in os.walk(root):
-              dirnames[:] = [d for d in dirnames if d not in {".git", "node_modules"}]
+              dirnames[:] = [d for d in dirnames if d not in {".git", "node_modules", ".next"}]
               for fname in filenames:
                   full_path = os.path.join(dirpath, fname)
                   rel_path = os.path.relpath(full_path, root)
@@ -99,3 +99,25 @@ jobs:
 
           print("All Markdown, local reference, and repository hygiene checks passed.")
           EOF
+
+  website-build:
+    name: Website Build Verification
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: "website/package-lock.json"
+
+      - name: Install dependencies and build
+        working-directory: website
+        run: |
+          npm ci
+          npm run build
