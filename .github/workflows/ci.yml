@@ -1,0 +1,101 @@
+name: Repository CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  markdown-and-hygiene:
+    name: Markdown & Repository Hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@39370e3970a6d050c480ffad7ff0ed4d3fdee5af # v4.1.0
+        with:
+          node-version: "20"
+
+      - name: Lint Markdown files
+        run: npx --yes markdownlint-cli2@0.17.1 "**/*.md" "#node_modules"
+
+      - name: Check README, local links, and repository hygiene
+        run: |
+          python3 - <<'EOF'
+          import os
+          import re
+          import sys
+
+          errors = []
+          root = os.getcwd()
+
+          # 1. Verify README.md exists and is non-empty
+          readme_path = os.path.join(root, "README.md")
+          if not os.path.isfile(readme_path) or os.path.getsize(readme_path) == 0:
+              errors.append("README.md is missing or empty.")
+
+          # 2. Check all Markdown files for broken local links/images and line endings
+          md_link_re = re.compile(r'!?\[[^\]]*\]\(([^)]+)\)')
+          html_src_re = re.compile(r'(?:src|srcset)=["\']([^"\']+)["\']')
+
+          forbidden_names = {".env", ".ds_store", "thumbs.db", "desktop.ini"}
+          forbidden_exts = {".pem", ".key", ".p12", ".pfx", ".log"}
+
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames[:] = [d for d in dirnames if d not in {".git", "node_modules"}]
+              for fname in filenames:
+                  full_path = os.path.join(dirpath, fname)
+                  rel_path = os.path.relpath(full_path, root)
+                  lower_name = fname.lower()
+
+                  if lower_name in forbidden_names or lower_name.startswith(".env."):
+                      if lower_name not in {".env.example", ".env.template"}:
+                          errors.append(f"Forbidden environment/OS file tracked: {rel_path}")
+
+                  _, ext = os.path.splitext(lower_name)
+                  if ext in forbidden_exts:
+                      errors.append(f"Forbidden key/log file tracked: {rel_path}")
+
+                  if ext in {".md", ".yml", ".yaml", ".json"} or fname in {".gitignore", ".editorconfig"}:
+                      with open(full_path, "rb") as f:
+                          raw = f.read()
+                      if b"\r\n" in raw:
+                          errors.append(f"CRLF line endings found in {rel_path} (expected LF).")
+                      if raw and not raw.endswith(b"\n"):
+                          errors.append(f"Missing final newline in {rel_path}.")
+
+                  if ext == ".md":
+                      with open(full_path, "r", encoding="utf-8") as f:
+                          content = f.read()
+
+                      refs = md_link_re.findall(content) + html_src_re.findall(content)
+                      for ref in refs:
+                          target = ref.strip().split("#")[0].split()[0]
+                          if not target or target.startswith(("http://", "https://", "mailto:")):
+                              continue
+                          resolved = os.path.normpath(os.path.join(os.path.dirname(full_path), target))
+                          if not os.path.exists(resolved):
+                              errors.append(f"Broken local reference in {rel_path}: {target}")
+
+          if errors:
+              print("Repository hygiene check failed:")
+              for err in errors:
+                  print(f"  - {err}")
+              sys.exit(1)
+
+          print("All Markdown, local reference, and repository hygiene checks passed.")
+          EOF

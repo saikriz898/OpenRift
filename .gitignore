@@ -1,0 +1,83 @@
+# ==============================================================================
+# OpenRift .gitignore
+# Carefully scoped to protect secrets, OS/editor noise, build artifacts, and
+# private working materials without excluding public docs or branding assets.
+# ==============================================================================
+
+# --- Environment & Secrets ---
+.env
+.env.*
+!.env.example
+!.env.template
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+*credentials*
+*secret*
+!.github/workflows/*
+!SECURITY.md
+
+# --- Operating System Metadata ---
+.DS_Store
+.AppleDouble
+.LSOverride
+._*
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# --- Editors & IDEs ---
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.iml
+*.ipr
+*.iws
+*.swp
+*.swo
+*~
+*.sublime-workspace
+*.sublime-project
+
+# --- Logs & Temporary Files ---
+*.log
+logs/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+*.tmp
+*.temp
+*.bak
+*.orig
+*.rej
+
+# --- Cache, Dependencies & Build Artifacts ---
+node_modules/
+dist/
+build/
+out/
+.cache/
+.next/
+.turbo/
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+coverage/
+.nyc_output/
+.eslintcache
+
+# --- Private OpenRift Materials (Scoped) ---
+private/
+.private/
+internal/
+scratch/
+*.private.md
+*.internal.md
+local.notes.md
