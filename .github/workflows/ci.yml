@@ -1,0 +1,158 @@
+name: Repository CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  markdown-and-hygiene:
+    name: Markdown & Repository Hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Lint Markdown files
+        run: npx --yes markdownlint-cli2@0.17.1 "**/*.md" "#node_modules" "#website/node_modules"
+
+      - name: Check README, local links, and repository hygiene
+        run: |
+          python3 - <<'EOF'
+          import os
+          import re
+          import sys
+
+          errors = []
+          root = os.getcwd()
+
+          readme_path = os.path.join(root, "README.md")
+          if not os.path.isfile(readme_path) or os.path.getsize(readme_path) == 0:
+              errors.append("README.md is missing or empty.")
+
+          md_link_re = re.compile(r'!?\[[^\]]*\]\(([^)]+)\)')
+          html_src_re = re.compile(r'(?:src|srcset)=["\']([^"\']+)["\']')
+
+          forbidden_names = {".env", ".ds_store", "thumbs.db", "desktop.ini"}
+          forbidden_exts = {".pem", ".key", ".p12", ".pfx", ".log"}
+
+          for dirpath, dirnames, filenames in os.walk(root):
+              dirnames[:] = [d for d in dirnames if d not in {".git", "node_modules", ".next", ".venv", "venv"}]
+              for fname in filenames:
+                  full_path = os.path.join(dirpath, fname)
+                  rel_path = os.path.relpath(full_path, root)
+                  lower_name = fname.lower()
+
+                  if lower_name in forbidden_names or lower_name.startswith(".env."):
+                      if lower_name not in {".env.example", ".env.template"}:
+                          errors.append(f"Forbidden environment/OS file tracked: {rel_path}")
+
+                  _, ext = os.path.splitext(lower_name)
+                  if ext in forbidden_exts:
+                      errors.append(f"Forbidden key/log file tracked: {rel_path}")
+
+                  if ext in {".md", ".yml", ".yaml", ".json"} or fname in {".gitignore", ".editorconfig"}:
+                      with open(full_path, "rb") as f:
+                          raw = f.read()
+                      if b"\r\n" in raw:
+                          errors.append(f"CRLF line endings found in {rel_path} (expected LF).")
+                      if raw and not raw.endswith(b"\n"):
+                          errors.append(f"Missing final newline in {rel_path}.")
+
+                  if ext == ".md":
+                      with open(full_path, "r", encoding="utf-8") as f:
+                          content = f.read()
+
+                      refs = md_link_re.findall(content) + html_src_re.findall(content)
+                      for ref in refs:
+                          target = ref.strip().split("#")[0].split()[0]
+                          if not target or target.startswith(("http://", "https://", "mailto:")):
+                              continue
+                          resolved = os.path.normpath(os.path.join(os.path.dirname(full_path), target))
+                          if not os.path.exists(resolved):
+                              errors.append(f"Broken local reference in {rel_path}: {target}")
+
+          if errors:
+              print("Repository hygiene check failed:")
+              for err in errors:
+                  print(f"  - {err}")
+              sys.exit(1)
+
+          print("All Markdown, local reference, and repository hygiene checks passed.")
+          EOF
+
+  adoptable-stack-checks:
+    name: Adoptable Stack & Dependency Checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Auto-detect, install, audit, and build Node / JSX / TSX projects
+        run: |
+          found_node=0
+          while IFS= read -r pkg; do
+            found_node=1
+            dir="$(dirname "$pkg")"
+            echo "=== Node/JSX project detected in $dir ==="
+            (
+              cd "$dir"
+              if [ -f package-lock.json ]; then
+                npm ci
+              else
+                npm install
+              fi
+              npm audit --audit-level=high
+              if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+                npm run build
+              fi
+            )
+          done < <(find . -name "package.json" -not -path "*/node_modules/*" -not -path "*/.next/*")
+          if [ "$found_node" -eq 0 ]; then
+            echo "No Node/JSX projects found; skipping."
+          fi
+
+      - name: Auto-detect, install, and verify Python projects
+        run: |
+          py_files=$(find . -name "*.py" -not -path "*/.git/*" -not -path "*/node_modules/*" -not -path "*/.venv/*" -not -path "*/venv/*")
+          req_files=$(find . -name "requirements.txt" -not -path "*/node_modules/*" -not -path "*/.venv/*")
+          if [ -z "$py_files" ] && [ -z "$req_files" ]; then
+            echo "No Python files or requirements.txt found; skipping."
+            exit 0
+          fi
+          echo "=== Python project detected ==="
+          python3 -m pip install --upgrade pip
+          for req in $req_files; do
+            echo "Installing dependencies from $req"
+            python3 -m pip install -r "$req"
+          done
+          if [ -n "$py_files" ]; then
+            python3 -m compileall -q .
+          fi
+          if find . -name "test_*.py" -o -name "*_test.py" | grep -q .; then
+            python3 -m pytest
+          fi
