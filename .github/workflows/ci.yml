@@ -28,7 +28,7 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "20"
+          node-version: "22"
 
       - name: Lint Markdown files
         run: npx --yes markdownlint-cli2@0.17.1 "**/*.md" "#node_modules" "#website/node_modules"
@@ -43,12 +43,10 @@ jobs:
           errors = []
           root = os.getcwd()
 
-          # 1. Verify README.md exists and is non-empty
           readme_path = os.path.join(root, "README.md")
           if not os.path.isfile(readme_path) or os.path.getsize(readme_path) == 0:
               errors.append("README.md is missing or empty.")
 
-          # 2. Check all Markdown files for broken local links/images and line endings
           md_link_re = re.compile(r'!?\[[^\]]*\]\(([^)]+)\)')
           html_src_re = re.compile(r'(?:src|srcset)=["\']([^"\']+)["\']')
 
@@ -56,7 +54,7 @@ jobs:
           forbidden_exts = {".pem", ".key", ".p12", ".pfx", ".log"}
 
           for dirpath, dirnames, filenames in os.walk(root):
-              dirnames[:] = [d for d in dirnames if d not in {".git", "node_modules", ".next"}]
+              dirnames[:] = [d for d in dirnames if d not in {".git", "node_modules", ".next", ".venv", "venv"}]
               for fname in filenames:
                   full_path = os.path.join(dirpath, fname)
                   rel_path = os.path.relpath(full_path, root)
@@ -100,8 +98,8 @@ jobs:
           print("All Markdown, local reference, and repository hygiene checks passed.")
           EOF
 
-  website-build:
-    name: Website Build Verification
+  adoptable-stack-checks:
+    name: Adoptable Stack & Dependency Checks
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -112,12 +110,49 @@ jobs:
       - name: Setup Node.js
         uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
         with:
-          node-version: "20"
-          cache: "npm"
-          cache-dependency-path: "website/package-lock.json"
+          node-version: "22"
 
-      - name: Install dependencies and build
-        working-directory: website
+      - name: Auto-detect, install, audit, and build Node / JSX / TSX projects
         run: |
-          npm ci
-          npm run build
+          found_node=0
+          while IFS= read -r pkg; do
+            found_node=1
+            dir="$(dirname "$pkg")"
+            echo "=== Node/JSX project detected in $dir ==="
+            (
+              cd "$dir"
+              if [ -f package-lock.json ]; then
+                npm ci
+              else
+                npm install
+              fi
+              npm audit --audit-level=high
+              if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
+                npm run build
+              fi
+            )
+          done < <(find . -name "package.json" -not -path "*/node_modules/*" -not -path "*/.next/*")
+          if [ "$found_node" -eq 0 ]; then
+            echo "No Node/JSX projects found; skipping."
+          fi
+
+      - name: Auto-detect, install, and verify Python projects
+        run: |
+          py_files=$(find . -name "*.py" -not -path "*/.git/*" -not -path "*/node_modules/*" -not -path "*/.venv/*" -not -path "*/venv/*")
+          req_files=$(find . -name "requirements.txt" -not -path "*/node_modules/*" -not -path "*/.venv/*")
+          if [ -z "$py_files" ] && [ -z "$req_files" ]; then
+            echo "No Python files or requirements.txt found; skipping."
+            exit 0
+          fi
+          echo "=== Python project detected ==="
+          python3 -m pip install --upgrade pip
+          for req in $req_files; do
+            echo "Installing dependencies from $req"
+            python3 -m pip install -r "$req"
+          done
+          if [ -n "$py_files" ]; then
+            python3 -m compileall -q .
+          fi
+          if find . -name "test_*.py" -o -name "*_test.py" | grep -q .; then
+            python3 -m pytest
+          fi

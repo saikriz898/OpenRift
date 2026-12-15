@@ -1,0 +1,21 @@
+version: 2
+updates:
+  # Keep GitHub Actions up to date automatically
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # Keep Next.js / React / JSX / npm dependencies up to date automatically
+  - package-ecosystem: "npm"
+    directory: "/website"
+    schedule:
+      interval: "weekly"
+    open-pull-requests-limit: 5
+
+  # Uncomment when Python dependencies (requirements.txt / pyproject.toml) are added:
+  # - package-ecosystem: "pip"
+  #   directory: "/"
+  #   schedule:
+  #     interval: "weekly"
