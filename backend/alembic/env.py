@@ -10,6 +10,7 @@ import app.db.models  # noqa: F401
 from alembic import context
 from app.core.config import get_settings
 from app.db.base import Base
+from app.db.session import normalize_database_url
 
 config = context.config
 
@@ -22,8 +23,8 @@ target_metadata = Base.metadata
 def _resolve_url() -> str:
     override = config.get_main_option("sqlalchemy.url")
     if override:
-        return override
-    return get_settings().database_url
+        return normalize_database_url(override)
+    return normalize_database_url(get_settings().database_url)
 
 
 def run_migrations_offline() -> None:

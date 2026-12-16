@@ -8,7 +8,8 @@ from pydantic import ValidationError
 from app.core.config import Settings
 
 
-def test_local_sqlite_defaults() -> None:
+def test_local_sqlite_defaults(monkeypatch: pytest.MonkeyPatch, tmp_path: object) -> None:
+    monkeypatch.chdir(tmp_path)  # type: ignore[arg-type]
     cfg = Settings()
     assert cfg.environment == "local"
     assert cfg.host == "127.0.0.1"

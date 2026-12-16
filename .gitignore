@@ -86,3 +86,4 @@ scratch/
 *.private.md
 *.internal.md
 local.notes.md
+.neon
