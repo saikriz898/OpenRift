@@ -393,3 +393,172 @@ class MemoryEntry(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
+
+
+class PoriJob(Base):
+    """Durable background job for independent PORI workers."""
+
+    __tablename__ = "pori_jobs"
+    __table_args__ = (
+        UniqueConstraint("workspace_id", "idempotency_key", name="uq_pori_job_idempotency"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    job_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    idempotency_key: Mapped[str] = mapped_column(String(128), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="QUEUED", index=True)
+    payload_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    max_attempts: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    lease_owner: Mapped[str | None] = mapped_column(String(128), nullable=True)
+    lease_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    next_run_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    last_error: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    result_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
+class MonitorTarget(Base):
+    """Registered service or endpoint monitored by PORI."""
+
+    __tablename__ = "monitor_targets"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    target_url: Mapped[str] = mapped_column(String(512), nullable=False)
+    service_ref: Mapped[str] = mapped_column(String(128), nullable=False, default="")
+    failure_threshold: Mapped[int] = mapped_column(Integer, nullable=False, default=3)
+    cooldown_seconds: Mapped[int] = mapped_column(Integer, nullable=False, default=300)
+    consecutive_failures: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_incident_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    enabled: Mapped[bool] = mapped_column(Boolean, nullable=False, default=True)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
+class Incident(Base):
+    """PORI incident lifecycle record."""
+
+    __tablename__ = "incidents"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    target_id: Mapped[str] = mapped_column(
+        ForeignKey("monitor_targets.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    dedup_key: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False, default="high")
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="DETECTED", index=True)
+    correlation_id: Mapped[str] = mapped_column(String(64), nullable=False, default=_uuid)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+    resolved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+
+
+class IncidentEvent(Base):
+    """Immutable state-transition history for an incident."""
+
+    __tablename__ = "incident_events"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    from_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    to_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    actor_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
+class IncidentEvidence(Base):
+    """Provenance-tracked diagnostic evidence attached to an incident."""
+
+    __tablename__ = "incident_evidence"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source: Mapped[str] = mapped_column(String(64), nullable=False)
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    payload_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
+class IncidentDiagnosis(Base):
+    """Epistemic diagnosis separating facts, assumptions, unknowns, and root causes."""
+
+    __tablename__ = "incident_diagnoses"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    facts_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    assumptions_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    unknowns_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    root_causes_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    confidence: Mapped[str] = mapped_column(String(16), nullable=False, default="medium")
+    verification_criteria: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
+class RecoveryProposal(Base):
+    """L1/L2/L3 recovery proposal with digest-bound approval and verification state."""
+
+    __tablename__ = "recovery_proposals"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    incident_id: Mapped[str] = mapped_column(
+        ForeignKey("incidents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    diagnosis_id: Mapped[str | None] = mapped_column(
+        ForeignKey("incident_diagnoses.id", ondelete="SET NULL"), nullable=True
+    )
+    action_level: Mapped[str] = mapped_column(String(8), nullable=False)  # L1 | L2 | L3
+    provider: Mapped[str] = mapped_column(String(32), nullable=False)
+    operation: Mapped[str] = mapped_column(String(64), nullable=False)
+    params_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    proposal_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="PROPOSED")
+    approval_token_hash: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    approved_by: Mapped[str | None] = mapped_column(String(64), nullable=True)
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    approval_expires_at: Mapped[datetime | None] = mapped_column(
+        DateTime(timezone=True), nullable=True
+    )
+    execution_result_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    verification_status: Mapped[str] = mapped_column(String(32), nullable=False, default="PENDING")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )

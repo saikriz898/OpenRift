@@ -15,6 +15,7 @@ from app.api.auth import router as auth_router
 from app.api.health import router as health_router
 from app.api.intelligence import router as intelligence_router
 from app.api.mcp import router as mcp_router
+from app.api.pori import router as pori_router
 from app.api.upbi import router as upbi_router
 from app.api.workspaces import router as workspaces_router
 from app.core.config import Settings, get_settings
@@ -150,6 +151,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(intelligence_router)
     app.include_router(mcp_router)
     app.include_router(adapters_router)
+    app.include_router(pori_router)
     app.mount("/mcp", _McpStreamableAuthWrapper(mcp_http_app, app))
 
     return app
