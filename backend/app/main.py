@@ -10,6 +10,7 @@ from fastapi import FastAPI
 
 from app.api.auth import router as auth_router
 from app.api.health import router as health_router
+from app.api.intelligence import router as intelligence_router
 from app.api.upbi import router as upbi_router
 from app.api.workspaces import router as workspaces_router
 from app.core.config import Settings, get_settings
@@ -68,6 +69,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth_router)
     app.include_router(workspaces_router)
     app.include_router(upbi_router)
+    app.include_router(intelligence_router)
 
     return app
 

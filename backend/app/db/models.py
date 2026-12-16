@@ -290,3 +290,106 @@ class PlanRisk(Base):
     mitigation: Mapped[str] = mapped_column(Text, nullable=False)
     epistemic_status: Mapped[str] = mapped_column(String(32), nullable=False)
     owner_role: Mapped[str] = mapped_column(String(64), nullable=False)
+
+
+class AgentDefinition(Base):
+    """Registered OpenRift AgentSpec with semantic version and 9-state lifecycle."""
+
+    __tablename__ = "agent_definitions"
+    __table_args__ = (UniqueConstraint("agent_id", "version", name="uq_agent_id_version"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    agent_id: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    version: Mapped[str] = mapped_column(String(32), nullable=False)
+    category: Mapped[str] = mapped_column(String(32), nullable=False)
+    lifecycle_status: Mapped[str] = mapped_column(String(32), nullable=False, default="REGISTERED")
+    spec_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
+class SkillDefinition(Base):
+    """Reusable, versioned Skill Registry entry for selective agent activation."""
+
+    __tablename__ = "skill_definitions"
+    __table_args__ = (UniqueConstraint("skill_id", "version", name="uq_skill_id_version"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    skill_id: Mapped[str] = mapped_column(String(80), nullable=False, index=True)
+    version: Mapped[str] = mapped_column(String(32), nullable=False)
+    domain: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    maturity_status: Mapped[str] = mapped_column(String(32), nullable=False, default="APPROVED")
+    spec_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
+class ToolDefinition(Base):
+    """Least-privilege Tool Registry entry separating read-only, write, execution, and admin."""
+
+    __tablename__ = "tool_definitions"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    tool_id: Mapped[str] = mapped_column(String(96), unique=True, nullable=False, index=True)
+    provider: Mapped[str] = mapped_column(String(64), nullable=False)
+    category: Mapped[str] = mapped_column(String(32), nullable=False)
+    requires_approval: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    verification_status: Mapped[str] = mapped_column(String(32), nullable=False, default="VERIFIED")
+    spec_json: Mapped[str] = mapped_column(Text, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
+class KgEdge(Base):
+    """Relational Knowledge Graph edge (PostgreSQL + SQLite) with explicit provenance."""
+
+    __tablename__ = "kg_edges"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    source_type: Mapped[str] = mapped_column(String(48), nullable=False, index=True)
+    source_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    relation_type: Mapped[str] = mapped_column(String(64), nullable=False, index=True)
+    target_type: Mapped[str] = mapped_column(String(48), nullable=False, index=True)
+    target_id: Mapped[str] = mapped_column(String(128), nullable=False, index=True)
+    provenance: Mapped[str] = mapped_column(String(256), nullable=False)
+    metadata_json: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
+class MemoryEntry(Base):
+    """Elephant Gold Memory (EGM): curated, project-scoped, provenance-tracked memory."""
+
+    __tablename__ = "memory_entries"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    entry_type: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    content: Mapped[str] = mapped_column(Text, nullable=False)
+    provenance: Mapped[str] = mapped_column(String(256), nullable=False)
+    sensitivity: Mapped[str] = mapped_column(String(32), nullable=False, default="internal")
+    approval_status: Mapped[str] = mapped_column(String(32), nullable=False, default="proposed")
+    retention_days: Mapped[int] = mapped_column(Integer, nullable=False, default=365)
+    expires_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    created_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    approved_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
