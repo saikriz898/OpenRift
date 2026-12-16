@@ -407,18 +407,26 @@ def approve_memory_endpoint(
 @router.get("/projects/{project_id}/memory")
 def list_memory_endpoint(
     project_id: str,
+    limit: int = 20,
+    offset: int = 0,
+    entry_type: str | None = None,
     ctx: tuple[Principal, Workspace, Membership] = Depends(
         require_workspace_permission(Permission.PLAN_READ)
     ),
     db: Session = Depends(get_db),
 ) -> list[dict[str, object]]:
-    """List workspace- and project-scoped EGM entries."""
+    """List workspace- and project-scoped EGM entries with pagination and filtering."""
     _, ws, _ = ctx
+    stmt = select(MemoryEntry).where(
+        MemoryEntry.workspace_id == ws.id, MemoryEntry.project_id == project_id
+    )
+    if entry_type is not None:
+        stmt = stmt.where(MemoryEntry.entry_type == entry_type)
     rows = (
         db.execute(
-            select(MemoryEntry)
-            .where(MemoryEntry.workspace_id == ws.id, MemoryEntry.project_id == project_id)
-            .order_by(MemoryEntry.created_at.asc())
+            stmt.order_by(MemoryEntry.created_at.asc())
+            .limit(max(1, min(limit, 100)))
+            .offset(max(0, offset))
         )
         .scalars()
         .all()

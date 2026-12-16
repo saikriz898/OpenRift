@@ -263,16 +263,27 @@ def create_project(
 
 @router.get("", response_model=list[ProjectResponse])
 def list_projects(
+    limit: int = 20,
+    offset: int = 0,
+    mode: str | None = None,
+    primary_domain: str | None = None,
     ctx: tuple[Principal, Workspace, Membership] = Depends(
         require_workspace_permission(Permission.PLAN_READ)
     ),
     db: Session = Depends(get_db),
 ) -> list[ProjectResponse]:
-    """List all projects inside the authorized workspace."""
+    """List projects inside the authorized workspace with pagination and filtering."""
     _, ws, _ = ctx
+    stmt = select(Project).where(Project.workspace_id == ws.id)
+    if mode is not None:
+        stmt = stmt.where(Project.mode == mode)
+    if primary_domain is not None:
+        stmt = stmt.where(Project.primary_domain == primary_domain)
     rows = (
         db.execute(
-            select(Project).where(Project.workspace_id == ws.id).order_by(Project.created_at.asc())
+            stmt.order_by(Project.created_at.asc())
+            .limit(max(1, min(limit, 100)))
+            .offset(max(0, offset))
         )
         .scalars()
         .all()
