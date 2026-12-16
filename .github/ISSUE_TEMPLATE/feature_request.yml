@@ -1,0 +1,27 @@
+name: Feature Request
+description: Propose a new capability, integration, or improvement for OpenRift.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: input
+    id: area
+    attributes:
+      label: Target Workstream
+      description: e.g., UPBI, Engineering Intelligence, EGM, MCP, SDK, Adapters, PORI, Docs
+      placeholder: UPBI
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: What user or engineering problem does this solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Solution
+      description: High-level design, acceptance criteria, and security/compatibility considerations.
+    validations:
+      required: true

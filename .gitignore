@@ -72,8 +72,10 @@ venv/
 coverage/
 .nyc_output/
 .eslintcache
+*.tsbuildinfo
 
 # --- Private OpenRift Materials (Scoped) ---
+.openrift-work/
 .agents/
 .vercel/
 skills-lock.json

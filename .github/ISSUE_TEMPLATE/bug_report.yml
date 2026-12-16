@@ -1,0 +1,41 @@
+name: Bug Report
+description: Report a reproducible defect or unexpected behavior in OpenRift.
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: Thank you for reporting an issue. Never include secrets, API keys, tokens, or private credentials.
+  - type: input
+    id: component
+    attributes:
+      label: Component / Area
+      description: e.g., backend, workers, mcp, sdk-python, sdk-ts, adapters, docs, ci
+      placeholder: backend
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clear summary of the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal steps, commands, or inputs to reproduce the issue.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected vs. Actual Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: OS, Python/Node version, deployment mode (local-first vs. hosted), and commit SHA.

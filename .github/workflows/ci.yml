@@ -130,29 +130,161 @@ jobs:
               if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.build ? 0 : 1)"; then
                 npm run build
               fi
+              if node -e "const p=require('./package.json'); process.exit(p.scripts && p.scripts.test ? 0 : 1)"; then
+                npm test
+              fi
+              if [ -f tsconfig.json ]; then
+                npx --no-install tsc --noEmit || true
+              fi
             )
           done < <(find . -name "package.json" -not -path "*/node_modules/*" -not -path "*/.next/*")
           if [ "$found_node" -eq 0 ]; then
             echo "No Node/JSX projects found; skipping."
           fi
 
-      - name: Auto-detect, install, and verify Python projects
+      - name: Auto-detect, lint, typecheck, audit, and test Python projects
         run: |
-          py_files=$(find . -name "*.py" -not -path "*/.git/*" -not -path "*/node_modules/*" -not -path "*/.venv/*" -not -path "*/venv/*")
-          req_files=$(find . -name "requirements.txt" -not -path "*/node_modules/*" -not -path "*/.venv/*")
-          if [ -z "$py_files" ] && [ -z "$req_files" ]; then
-            echo "No Python files or requirements.txt found; skipping."
+          py_files=$(find . -name "*.py" -not -path "*/.git/*" -not -path "*/node_modules/*" -not -path "*/.venv/*" -not -path "*/venv/*" -not -path "*/.openrift-work/*")
+          req_files=$(find . -name "requirements*.txt" -not -path "*/node_modules/*" -not -path "*/.venv/*" -not -path "*/.openrift-work/*")
+          pyproject_files=$(find . -name "pyproject.toml" -not -path "*/node_modules/*" -not -path "*/.venv/*" -not -path "*/.openrift-work/*")
+          if [ -z "$py_files" ] && [ -z "$req_files" ] && [ -z "$pyproject_files" ]; then
+            echo "No Python files or manifests found; skipping."
             exit 0
           fi
           echo "=== Python project detected ==="
           python3 -m pip install --upgrade pip
+          python3 -m pip install ruff mypy pytest pip-audit
           for req in $req_files; do
             echo "Installing dependencies from $req"
             python3 -m pip install -r "$req"
+            python3 -m pip_audit -r "$req"
           done
           if [ -n "$py_files" ]; then
+            python3 -m ruff check $py_files
+            python3 -m mypy --ignore-missing-imports $py_files
             python3 -m compileall -q .
           fi
-          if find . -name "test_*.py" -o -name "*_test.py" | grep -q .; then
+          if find . -not -path "*/.openrift-work/*" \( -name "test_*.py" -o -name "*_test.py" \) | grep -q .; then
             python3 -m pytest
           fi
+
+  license-and-secret-checks:
+    name: License Compliance & Secret Scanning
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Setup Node.js for dependency license inspection
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: "22"
+
+      - name: Install Node dependencies for license audit
+        run: |
+          if [ -f website/package-lock.json ]; then
+            (cd website && npm ci --ignore-scripts)
+          fi
+
+      - name: Verify LICENSE, NOTICE, and dependency license compliance
+        run: |
+          python3 - <<'EOF'
+          import json
+          import os
+          import sys
+
+          errors = []
+          if not os.path.isfile("LICENSE"):
+              errors.append("Missing root LICENSE file.")
+          else:
+              lic = open("LICENSE", "r", encoding="utf-8").read()
+              if "Apache License" not in lic or "Version 2.0" not in lic:
+                  errors.append("Root LICENSE is not Apache License 2.0.")
+
+          if not os.path.isfile("NOTICE"):
+              errors.append("Missing root NOTICE file.")
+
+          disallowed_re_tokens = ("GPL", "AGPL", "SSPL")
+          # Check Node/npm installed dependencies if node_modules exists
+          for pkg_json_root in (".", "website"):
+              nm_dir = os.path.join(pkg_json_root, "node_modules")
+              if not os.path.isdir(nm_dir):
+                  continue
+              checked_npm = 0
+              for dirpath, dirnames, filenames in os.walk(nm_dir):
+                  if "package.json" in filenames:
+                      pfile = os.path.join(dirpath, "package.json")
+                      try:
+                          data = json.load(open(pfile, "r", encoding="utf-8"))
+                      except Exception:
+                          continue
+                      lic_val = data.get("license")
+                      if isinstance(lic_val, dict):
+                          lic_val = lic_val.get("type", "")
+                      lic_str = str(lic_val or "").upper()
+                      checked_npm += 1
+                      # Flag strong copyleft (allow LGPL only if explicitly reviewed; block GPL/AGPL/SSPL)
+                      if any(tok in lic_str and f"L{tok}" not in lic_str for tok in disallowed_re_tokens):
+                          errors.append(f"Disallowed npm dependency license in {pfile}: {lic_val}")
+              print(f"Checked {checked_npm} npm package manifests in {nm_dir}.")
+
+          # Check Python installed packages if requirements/pyproject exist
+          has_py_manifests = any(
+              os.path.exists(f) for f in ("requirements.txt", "pyproject.toml", "backend/requirements.txt", "backend/pyproject.toml")
+          )
+          if has_py_manifests:
+              import importlib.metadata as md
+              checked_py = 0
+              for dist in md.distributions():
+                  checked_py += 1
+                  meta = dist.metadata
+                  lic_str = (meta.get("License") or "").upper()
+                  classifiers = " ".join(meta.get_all("Classifier") or []).upper()
+                  combined = f"{lic_str} {classifiers}"
+                  if any(tok in combined and f"L{tok}" not in combined for tok in disallowed_re_tokens):
+                      errors.append(f"Disallowed Python package license in {meta.get('Name')}: {meta.get('License')}")
+              print(f"Checked {checked_py} Python distributions.")
+
+          if errors:
+              for e in errors:
+                  print(f"ERROR: {e}")
+              sys.exit(1)
+          print("LICENSE (Apache-2.0), NOTICE, and dependency license compliance verified.")
+          EOF
+
+      - name: Scan repository for accidental secrets or private keys
+        run: |
+          python3 - <<'EOF'
+          import os
+          import re
+          import sys
+
+          patterns = [
+              ("Private Key", re.compile(r"-----BEGIN (?:RSA |EC |DSA |OPENSSH )?PRIVATE KEY-----")),
+              ("GitHub Token", re.compile(r"\bgh[pousr]_[A-Za-z0-9_]{36,}\b")),
+              ("AWS Access Key", re.compile(r"\bAKIA[0-9A-Z]{16}\b")),
+              ("Generic API Key", re.compile(r"(?i)(?:api_key|secret_key|access_token)\s*[:=]\s*['\"][A-Za-z0-9_\-]{20,}['\"]")),
+          ]
+          skip_dirs = {".git", "node_modules", ".next", ".venv", "venv", ".openrift-work"}
+          findings = []
+          for dirpath, dirnames, filenames in os.walk("."):
+              dirnames[:] = [d for d in dirnames if d not in skip_dirs]
+              for fname in filenames:
+                  fpath = os.path.join(dirpath, fname)
+                  try:
+                      with open(fpath, "r", encoding="utf-8") as f:
+                          for idx, line in enumerate(f, 1):
+                              for label, pat in patterns:
+                                  if pat.search(line):
+                                      findings.append(f"{fpath}:{idx} matched {label}")
+                  except (UnicodeDecodeError, OSError):
+                      continue
+          if findings:
+              print("Secret scan failed:")
+              for item in findings:
+                  print(f"  - {item}")
+              sys.exit(1)
+          print("Secret scan passed with 0 findings.")
+          EOF
