@@ -59,6 +59,13 @@ def test_postgresql_offline_migration_sql() -> None:
         "workspaces",
         "memberships",
         "audit_events",
+        "projects",
+        "project_assessments",
+        "plan_revisions",
+        "plan_requirements",
+        "plan_milestones",
+        "plan_tasks",
+        "plan_risks",
     ):
         assert f"CREATE TABLE {tbl}" in sql_out
     assert "alembic_version" in sql_out

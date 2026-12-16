@@ -135,3 +135,158 @@ class AuditEvent(Base):
     created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True), nullable=False, default=_utcnow
     )
+
+
+class Project(Base):
+    """Workspace-scoped project intake record supporting 4 UPBI modes and 38+ domains."""
+
+    __tablename__ = "projects"
+    __table_args__ = (UniqueConstraint("workspace_id", "slug", name="uq_project_workspace_slug"),)
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    workspace_id: Mapped[str] = mapped_column(
+        ForeignKey("workspaces.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    slug: Mapped[str] = mapped_column(String(80), nullable=False)
+    name: Mapped[str] = mapped_column(String(160), nullable=False)
+    mode: Mapped[str] = mapped_column(String(32), nullable=False)  # new|existing|upgrade|recovery
+    primary_domain: Mapped[str] = mapped_column(String(64), nullable=False)
+    secondary_domains_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    summary: Mapped[str] = mapped_column(Text, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="intake")
+    created_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
+class ProjectAssessment(Base):
+    """Domain-aware assessment separating facts, assumptions, unknowns, and constraints."""
+
+    __tablename__ = "project_assessments"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    mode: Mapped[str] = mapped_column(String(32), nullable=False)
+    playbook_id: Mapped[str] = mapped_column(String(64), nullable=False)
+    facts_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    assumptions_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    unknowns_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    constraints_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    evidence_refs_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    created_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
+class PlanRevision(Base):
+    """Versioned project plan with immutable approved baseline and content digest."""
+
+    __tablename__ = "plan_revisions"
+    __table_args__ = (
+        UniqueConstraint("project_id", "version_number", name="uq_plan_project_version"),
+    )
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    project_id: Mapped[str] = mapped_column(
+        ForeignKey("projects.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    assessment_id: Mapped[str | None] = mapped_column(
+        ForeignKey("project_assessments.id", ondelete="SET NULL"), nullable=True
+    )
+    version_number: Mapped[int] = mapped_column(Integer, nullable=False)
+    status: Mapped[str] = mapped_column(String(32), nullable=False, default="draft")
+    is_immutable: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    content_digest: Mapped[str] = mapped_column(String(64), nullable=False)
+    architecture_summary: Mapped[str] = mapped_column(Text, nullable=False)
+    test_strategy_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    uncertainty_notes_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    approved_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True), nullable=True)
+    approval_note: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_by: Mapped[str | None] = mapped_column(
+        ForeignKey("users.id", ondelete="SET NULL"), nullable=True
+    )
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), nullable=False, default=_utcnow
+    )
+
+
+class PlanRequirement(Base):
+    """Traceable requirement with explicit epistemic status (fact/assumption/recommendation)."""
+
+    __tablename__ = "plan_requirements"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    plan_revision_id: Mapped[str] = mapped_column(
+        ForeignKey("plan_revisions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    epistemic_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    priority: Mapped[str] = mapped_column(String(16), nullable=False, default="P1")
+    source_ref: Mapped[str] = mapped_column(String(256), nullable=False, default="")
+
+
+class PlanMilestone(Base):
+    """Sequenced milestone within a plan revision."""
+
+    __tablename__ = "plan_milestones"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    plan_revision_id: Mapped[str] = mapped_column(
+        ForeignKey("plan_revisions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    sequence_no: Mapped[int] = mapped_column(Integer, nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    exit_criteria: Mapped[str] = mapped_column(Text, nullable=False)
+
+
+class PlanTask(Base):
+    """Decomposed task with explicit dependencies and verification method."""
+
+    __tablename__ = "plan_tasks"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    plan_revision_id: Mapped[str] = mapped_column(
+        ForeignKey("plan_revisions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    milestone_id: Mapped[str | None] = mapped_column(
+        ForeignKey("plan_milestones.id", ondelete="SET NULL"), nullable=True
+    )
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    description: Mapped[str] = mapped_column(Text, nullable=False)
+    domain: Mapped[str] = mapped_column(String(64), nullable=False)
+    epistemic_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    depends_on_codes_json: Mapped[str] = mapped_column(Text, nullable=False, default="[]")
+    verification_method: Mapped[str] = mapped_column(String(256), nullable=False)
+
+
+class PlanRisk(Base):
+    """Traceable risk register entry for a plan revision."""
+
+    __tablename__ = "plan_risks"
+
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_uuid)
+    plan_revision_id: Mapped[str] = mapped_column(
+        ForeignKey("plan_revisions.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    code: Mapped[str] = mapped_column(String(32), nullable=False)
+    title: Mapped[str] = mapped_column(String(200), nullable=False)
+    severity: Mapped[str] = mapped_column(String(16), nullable=False)
+    likelihood: Mapped[str] = mapped_column(String(16), nullable=False)
+    mitigation: Mapped[str] = mapped_column(Text, nullable=False)
+    epistemic_status: Mapped[str] = mapped_column(String(32), nullable=False)
+    owner_role: Mapped[str] = mapped_column(String(64), nullable=False)
