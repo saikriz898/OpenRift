@@ -1,7 +1,7 @@
 """baseline schema
 
 Revision ID: 0001_baseline
-Revises: 
+Revises:
 Create Date: 2026-12-16
 """
 

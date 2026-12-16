@@ -28,13 +28,21 @@ def test_sqlite_upgrade_and_downgrade(tmp_path: Path) -> None:
 
     command.upgrade(cfg, "head")
     engine = create_engine(url)
-    tables = inspect(engine).get_table_names()
-    assert "system_metadata" in tables
-    assert "alembic_version" in tables
+    tables = set(inspect(engine).get_table_names())
+    assert {
+        "system_metadata",
+        "users",
+        "auth_sessions",
+        "workspaces",
+        "memberships",
+        "audit_events",
+        "alembic_version",
+    }.issubset(tables)
 
     command.downgrade(cfg, "base")
-    tables_after = inspect(engine).get_table_names()
+    tables_after = set(inspect(engine).get_table_names())
     assert "system_metadata" not in tables_after
+    assert "users" not in tables_after
     engine.dispose()
 
 
@@ -44,5 +52,13 @@ def test_postgresql_offline_migration_sql() -> None:
     with redirect_stdout(buf):
         command.upgrade(cfg, "head", sql=True)
     sql_out = buf.getvalue()
-    assert "CREATE TABLE system_metadata" in sql_out
+    for tbl in (
+        "system_metadata",
+        "users",
+        "auth_sessions",
+        "workspaces",
+        "memberships",
+        "audit_events",
+    ):
+        assert f"CREATE TABLE {tbl}" in sql_out
     assert "alembic_version" in sql_out

@@ -2,18 +2,24 @@
 
 from __future__ import annotations
 
+import logging
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI
 
+from app.api.auth import router as auth_router
 from app.api.health import router as health_router
+from app.api.workspaces import router as workspaces_router
 from app.core.config import Settings, get_settings
 from app.core.errors import register_exception_handlers
 from app.core.logging import configure_logging
 from app.core.middleware import CorrelationMiddleware
 from app.core.telemetry import configure_telemetry
 from app.db.session import build_engine, build_session_factory
+from app.security.rate_limit import AuthRateLimiter
+
+logger = logging.getLogger("openrift.app")
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -42,10 +48,24 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.engine = engine
     app.state.session_factory = session_factory
     app.state.tracer = tracer
+    app.state.rate_limiter = AuthRateLimiter(
+        login_limit=resolved.auth_login_rate_limit,
+        register_limit=resolved.auth_register_rate_limit,
+        window_seconds=resolved.auth_rate_window_seconds,
+        max_failed_attempts=resolved.auth_max_failed_attempts,
+        lockout_seconds=resolved.auth_lockout_seconds,
+    )
+
+    if resolved.auth_mode == "local_first" and resolved.allow_unauthenticated_network:
+        logger.warning(
+            "SECURITY WARNING: local_first mode is bound with allow_unauthenticated_network=True."
+        )
 
     app.add_middleware(CorrelationMiddleware, tracer=tracer)
     register_exception_handlers(app)
     app.include_router(health_router)
+    app.include_router(auth_router)
+    app.include_router(workspaces_router)
 
     return app
 

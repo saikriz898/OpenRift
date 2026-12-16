@@ -19,10 +19,31 @@ def test_local_sqlite_defaults() -> None:
 def test_postgresql_hosted_config() -> None:
     cfg = Settings(
         environment="production",
+        auth_mode="hosted",
         database_mode="postgresql",
         database_url="postgresql+psycopg://user:pass@localhost:5432/openrift",
     )
     assert cfg.database_mode == "postgresql"
+    assert cfg.auth_mode == "hosted"
+
+
+def test_rejects_local_first_in_production() -> None:
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="production",
+            auth_mode="local_first",
+            database_mode="postgresql",
+            database_url="postgresql+psycopg://user:pass@localhost:5432/openrift",
+        )
+
+
+def test_rejects_local_first_public_bind_by_default() -> None:
+    with pytest.raises(ValidationError):
+        Settings(
+            environment="local",
+            auth_mode="local_first",
+            host="0.0.0.0",
+        )
 
 
 def test_rejects_sqlite_in_production() -> None:
