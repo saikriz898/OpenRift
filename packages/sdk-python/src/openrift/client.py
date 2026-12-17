@@ -47,8 +47,8 @@ class OpenRiftClient:
                 if "error" in body and isinstance(body["error"], dict):
                     code = str(body["error"].get("code", code))
                     msg = str(body["error"].get("message", msg))
-            except Exception:
-                pass
+            except (ValueError, KeyError, TypeError):
+                msg = resp.text or msg
             if resp.status_code in (401, 403):
                 raise OpenRiftAuthError(resp.status_code, code, msg)
             if resp.status_code == 404:

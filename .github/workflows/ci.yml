@@ -160,12 +160,12 @@ jobs:
             python3 -m pip_audit -r "$req"
           done
           if [ -n "$py_files" ]; then
-            python3 -m ruff check $py_files
-            python3 -m mypy --ignore-missing-imports $py_files
+            (cd backend && python3 -m ruff check app tests alembic ../workers ../packages/sdk-python)
+            (cd backend && python3 -m mypy --ignore-missing-imports app tests ../workers/pori_worker.py ../packages/sdk-python/src)
             python3 -m compileall -q .
           fi
           if find . -not -path "*/.openrift-work/*" \( -name "test_*.py" -o -name "*_test.py" \) | grep -q .; then
-            python3 -m pytest
+            (cd backend && python3 -m pytest)
           fi
 
   license-and-secret-checks:
@@ -182,15 +182,27 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Install Node dependencies for license audit
+      - name: Install Node and isolated Python dependencies for license audit
         run: |
           if [ -f website/package-lock.json ]; then
             (cd website && npm ci --ignore-scripts)
           fi
+          if [ -f backend/requirements.txt ]; then
+            python3 -m venv /tmp/lic-venv
+            /tmp/lic-venv/bin/pip install --upgrade pip
+            /tmp/lic-venv/bin/pip install -r backend/requirements.txt
+            if [ -f packages/sdk-python/pyproject.toml ]; then
+              /tmp/lic-venv/bin/pip install --no-deps ./packages/sdk-python
+            fi
+          fi
 
       - name: Verify LICENSE, NOTICE, and dependency license compliance
         run: |
-          python3 - <<'EOF'
+          PY_BIN="python3"
+          if [ -x /tmp/lic-venv/bin/python ]; then
+            PY_BIN="/tmp/lic-venv/bin/python"
+          fi
+          "$PY_BIN" - <<'EOF'
           import json
           import os
           import sys
