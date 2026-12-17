@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import { Inter, Space_Grotesk, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
+import { SiteHeader } from "@/components/SiteHeader";
+import { SiteFooter } from "@/components/SiteFooter";
 
 const inter = Inter({
   subsets: ["latin"],
@@ -19,13 +21,16 @@ const jetbrainsMono = JetBrains_Mono({
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://openrift.vercel.app"),
-  title: "OpenRift — One Vision. Every Discipline.",
+  title: {
+    default: "OpenRift — One Vision. Every Discipline.",
+    template: "%s | OpenRift",
+  },
   description:
-    "An open-source technology ecosystem bringing together ideas, engineering, and innovation through a shared vision. Currently under development.",
+    "Open-source Universal Project Build Intelligence (UPBI), Engineering Intelligence, MCP Server, Official SDKs, and Production Operations & Recovery Intelligence (PORI).",
   openGraph: {
     title: "OpenRift — One Vision. Every Discipline.",
     description:
-      "An open-source technology ecosystem bringing together ideas, engineering, and innovation through a shared vision.",
+      "Open-source Universal Project Build Intelligence, Engineering Intelligence, MCP Server, and Production Operations & Recovery Intelligence.",
     url: "https://openrift.vercel.app",
     siteName: "OpenRift",
     type: "website",
@@ -42,7 +47,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "OpenRift — One Vision. Every Discipline.",
     description:
-      "An open-source technology ecosystem bringing together ideas, engineering, and innovation through a shared vision.",
+      "Open-source Universal Project Build Intelligence, Engineering Intelligence, MCP Server, and PORI.",
     images: ["/og-image.png"],
   },
   icons: {
@@ -66,9 +71,14 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}>
-      <body className="font-[family-name:var(--font-inter)] antialiased selection:bg-[#0066FF]/30 selection:text-white">
-        {children}
+    <html
+      lang="en"
+      className={`${inter.variable} ${spaceGrotesk.variable} ${jetbrainsMono.variable}`}
+    >
+      <body className="flex min-h-screen flex-col bg-[#050608] font-[family-name:var(--font-inter)] text-[#E5EDF7] antialiased selection:bg-[#286FE8]/30 selection:text-white">
+        <SiteHeader />
+        <main className="flex-1">{children}</main>
+        <SiteFooter />
       </body>
     </html>
   );

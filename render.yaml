@@ -1,0 +1,52 @@
+services:
+  - type: web
+    name: openrift-api-staging
+    runtime: python
+    plan: starter
+    rootDir: backend
+    buildCommand: pip install .
+    preDeployCommand: alembic upgrade head
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT --workers 1
+    healthCheckPath: /readyz
+    envVars:
+      - key: OPENRIFT_ENVIRONMENT
+        value: staging
+      - key: OPENRIFT_AUTH_MODE
+        value: hosted
+      - key: OPENRIFT_DATABASE_MODE
+        value: postgresql
+      - key: OPENRIFT_DATABASE_URL
+        fromDatabase:
+          name: openrift-postgres-staging
+          property: connectionString
+      - key: OPENRIFT_LOG_LEVEL
+        value: INFO
+      - key: OPENRIFT_OTEL_ENABLED
+        value: "true"
+
+  - type: worker
+    name: openrift-pori-worker-staging
+    runtime: python
+    plan: starter
+    rootDir: .
+    buildCommand: pip install ./backend
+    startCommand: python workers/pori_worker.py
+    envVars:
+      - key: OPENRIFT_ENVIRONMENT
+        value: staging
+      - key: OPENRIFT_AUTH_MODE
+        value: hosted
+      - key: OPENRIFT_DATABASE_MODE
+        value: postgresql
+      - key: OPENRIFT_DATABASE_URL
+        fromDatabase:
+          name: openrift-postgres-staging
+          property: connectionString
+      - key: OPENRIFT_LOG_LEVEL
+        value: INFO
+
+databases:
+  - name: openrift-postgres-staging
+    plan: basic-256mb
+    databaseName: openrift
+    user: openrift

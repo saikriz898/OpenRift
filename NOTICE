@@ -1,0 +1,15 @@
+OpenRift
+Copyright 2026 OpenRift Contributors
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Upstream & Third-Party Attribution Policy:
+- OpenRift selectively evaluates and adapts architectural patterns from
+  OpenClone (https://github.com/MK-1603/open-incursion, MIT License,
+  Copyright (c) 2026 OpenClone Contributors).
+- Any component adapted or derived from OpenClone in future phases must retain
+  the OpenClone MIT copyright/permission notice and applicable third-party
+  notices here and in the corresponding source headers.
+- Copyleft external security tools (such as Semgrep [LGPL-2.1], ClamAV
+  [GPL-2.0], and TruffleHog [AGPL-3.0, trufflesecurity/trufflehog]) are not
+  vendored, linked, or redistributed within OpenRift.
