@@ -159,6 +159,9 @@ jobs:
             python3 -m pip install -r "$req"
             python3 -m pip_audit -r "$req"
           done
+          if [ -f packages/sdk-python/pyproject.toml ]; then
+            python3 -m pip install -e ./packages/sdk-python
+          fi
           if [ -n "$py_files" ]; then
             (cd backend && python3 -m ruff check app tests alembic ../workers ../packages/sdk-python)
             (cd backend && python3 -m mypy --ignore-missing-imports app tests ../workers/pori_worker.py ../packages/sdk-python/src)

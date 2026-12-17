@@ -182,7 +182,7 @@ def test_pia_analysis_kg_edges_and_egm_security_and_isolation(tmp_path: Path) ->
         json={
             "entry_type": "fact",
             "title": "Bad Secret",
-            "content": "token=ghp_123456789012345678901234567890123456",
+            "content": "token=" + "ghp_" + ("1234567890" * 3) + "123456",
             "provenance": "manual",
         },
         headers=h,

@@ -156,7 +156,7 @@ def test_audit_chain_integrity_and_secret_redaction(tmp_path: Path) -> None:
             target_id=ws_id,
             outcome="success",
             workspace_id=ws_id,
-            detail="api_key=ghp_123456789012345678901234567890123456",
+            detail="api_key=" + "ghp_" + ("1234567890" * 3) + "123456",
         )
         db.commit()
         assert "ghp_" not in ev.detail_redacted
