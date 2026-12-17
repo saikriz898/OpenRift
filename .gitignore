@@ -87,3 +87,4 @@ scratch/
 *.internal.md
 local.notes.md
 .neon
+website/AGENTS.md
